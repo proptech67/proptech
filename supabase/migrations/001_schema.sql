@@ -8,7 +8,7 @@
 -- поэтому клиент физически не может к ним обратиться — только через функции ниже.
 -- =====================================================================
 
-create extension if not exists postgis;
+create extension if not exists postgis with schema extensions;
 create extension if not exists pgcrypto;
 
 create schema if not exists market;
