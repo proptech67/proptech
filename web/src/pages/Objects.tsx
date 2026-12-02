@@ -1,8 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { rpc, DISTRICTS } from '../supabase'
 import { useI18n } from '../i18n'
 import { ListingCard, FilterBar, applyFilters, emptyFilters, freshBadge, statusBadge } from '../ui'
+import type { Pt } from './MapView'
+
+const MapView = lazy(() => import('./MapView'))   // Leaflet loads only when the Map view is opened
 
 type Obj = {
   object_id: string; property_id: string; district: string; street: string; house: string
@@ -10,7 +13,7 @@ type Obj = {
   exclusive: boolean; published: boolean; owner_name: string | null; owner_phone: string | null
   portal_listings: number; active_listings: number; portal_min_price: number | null
   portal_max_price: number | null; days_on_market: number | null; photos: string[] | null
-  owner_status: string; freshness: string
+  owner_status: string; freshness: string; portal_sources: number
 }
 type AddResult = { object_id: string; matched: boolean; confidence: number | null; already_in_my_base: boolean
   portal_listings: number; active_listings: number; property_id: string }
@@ -21,7 +24,12 @@ const empty = { district: DISTRICTS[0], street: '', house: '', floor: '', floors
 export const parsePhotos = (s: string) => s.split(/\s+/).map(x => x.trim()).filter(x => /^https:\/\//.test(x))
 
 export default function Objects() {
-  const { t, usd, district, rooms } = useI18n()
+  const { t, usd, usdRange, district, rooms } = useI18n()
+  const [sp, setSp] = useSearchParams()
+  const view = sp.get('view') === 'map' ? 'map' : 'list'
+  const setView = (v: 'list' | 'map') => setSp(v === 'map' ? { view: 'map' } : {}, { replace: true })
+  const [pts, setPts] = useState<Pt[] | null>(null)
+  const [mapErr, setMapErr] = useState('')
   const [list, setList] = useState<Obj[]>([])
   const [f, setF] = useState(empty)
   const [res, setRes] = useState<AddResult | null>(null)
@@ -34,9 +42,17 @@ export default function Objects() {
 
   const load = () => rpc<Obj[]>('my_objects').then(l => { setList(l); setLoaded(true) }).catch(e => setErr(e.message))
   useEffect(() => { load() }, [])
+  useEffect(() => { if (view === 'map' && !pts) rpc<Pt[]>('map_objects').then(setPts).catch(e => setMapErr(e.message)) }, [view])
+  const dupText = (o: Obj) => t('dup.badge', { n: o.portal_sources, r: usdRange(o.portal_min_price, o.portal_max_price) })
 
   const shown = useMemo(() => applyFilters(list, flt, o => ({ district: o.district, rooms: o.rooms, price: o.my_price,
     text: `${o.street} ${o.house} ${o.district} ${district(o.district)}` })), [list, flt, district])
+  // Map view = the same filtered list, placed by coordinates
+  const shownPts = useMemo(() => {
+    const byId = new Map((pts ?? []).map(p => [p.property_id, p]))
+    return shown.flatMap(o => { const p = byId.get(o.property_id); return p ? [{ ...p, price_usd: o.my_price }] : [] })
+  }, [pts, shown])
+  // Same object on several portals: badge "on 3 portals · $210–225k"
 
   const num = (s: string) => (s === '' ? null : Number(s))
   async function add(e: React.FormEvent) {
@@ -125,10 +141,19 @@ export default function Objects() {
       )}
       {err && <p className="msg err">{err}</p>}
 
-      <FilterBar f={flt} set={setFlt} count={shown.length} />
+      <div className="listbar">
+        <FilterBar f={flt} set={setFlt} count={shown.length} />
+        <div className="seg" role="group" aria-label={t('view.label')}>
+          <button type="button" className={view === 'list' ? 'on' : ''} aria-pressed={view === 'list'} onClick={() => setView('list')}>☰ {t('view.list')}</button>
+          <button type="button" className={view === 'map' ? 'on' : ''} aria-pressed={view === 'map'} onClick={() => setView('map')}>⌖ {t('view.map')}</button>
+        </div>
+      </div>
       {loaded && list.length === 0 && <p className="empty">{t('objects.empty')}</p>}
       {list.length > 0 && shown.length === 0 && <p className="empty">{t('objects.noResults')}</p>}
-      <div className="cards">
+      {view === 'map' && (pts
+        ? <Suspense fallback={<p className="loading">{t('common.loading')}</p>}><MapView points={shownPts} err={mapErr} /></Suspense>
+        : mapErr ? <p className="msg err">{mapErr}</p> : <p className="loading">{t('common.loading')}</p>)}
+      {view === 'list' && <div className="cards">
         {shown.map(o => (
           <ListingCard key={o.object_id} to={`/objects/${o.property_id}`}
             d={{ photos: o.photos, price: o.my_price, rooms: o.rooms, area: o.area_m2, floor: o.floor, floorsTotal: o.floors_total,
@@ -138,15 +163,17 @@ export default function Objects() {
                 ...freshBadge(t, o.freshness), ...statusBadge(t, o.owner_status)] }}
             footer={<>
               <span className="muted small">
-                {o.portal_listings ? <>{t('objects.portalsShort', { a: o.active_listings, n: o.portal_listings })}
-                  {o.portal_min_price != null && <> · {usd(o.portal_min_price)}–{usd(o.portal_max_price)}</>}</> : t('objects.notOnPortals')}
+                {o.portal_sources > 1
+                  ? <span className="pill dup" title={t('detail.onPortals', { n: o.portal_listings })}>{dupText(o)}</span>
+                  : o.portal_listings ? <>{t('objects.portalsShort', { a: o.active_listings, n: o.portal_listings })}
+                    {o.portal_min_price != null && <> · {usd(o.portal_min_price)}</>}</> : t('objects.notOnPortals')}
                 {o.days_on_market != null && <> · {t('objects.daysOnMarket', { n: o.days_on_market })}</>}
               </span>
               {o.exclusive && <button className={o.published ? 'ghost small' : 'primary small'} onClick={() => toggle(o)}>
                 {o.published ? t('objects.unpublish') : t('objects.publish')}</button>}
             </>} />
         ))}
-      </div>
+      </div>}
     </>
   )
 }

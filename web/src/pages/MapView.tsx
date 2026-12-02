@@ -1,27 +1,23 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { rpc } from '../supabase'
 import { useI18n, type Key } from '../i18n'
 
-type Pt = { property_id: string; lat: number | null; lng: number | null; district: string; street: string; house: string
+export type Pt = { property_id: string; lat: number | null; lng: number | null; district: string; street: string; house: string
   rooms: number; area_m2: number; price_usd: number | null; exclusive: boolean; photo: string | null
   owner_status: string; freshness: string }
 
 const COLOR: Record<string, string> = { fresh: '#0f9d76', needs_check: '#e5a50a', stale: '#d64545' }
 const colorOf = (p: Pt) => (p.owner_status === 'sold' || p.owner_status === 'do_not_contact' ? '#8a94a0' : COLOR[p.freshness] ?? '#8a94a0')
 
-export default function MapView() {
+/** Map of the given points (Leaflet + OSM). Used inside "My listings" as the Map view, with the same filters. */
+export default function MapView({ points: pts, err }: { points: Pt[]; err?: string }) {
   const { t, usd, district, roomsLong, area, lang } = useI18n()
   const nav = useNavigate()
   const el = useRef<HTMLDivElement>(null)
   const map = useRef<L.Map | null>(null)
   const layer = useRef<L.LayerGroup | null>(null)
-  const [pts, setPts] = useState<Pt[]>([])
-  const [err, setErr] = useState('')
-
-  useEffect(() => { rpc<Pt[]>('map_objects').then(setPts).catch(e => setErr(e.message)) }, [])
 
   useEffect(() => {
     if (!el.current || map.current) return
@@ -56,16 +52,13 @@ export default function MapView() {
       mk.bindTooltip(usd(p.price_usd))
       mk.addTo(g)
     })
-    if (ok.length) m.fitBounds(L.latLngBounds(ok.map(p => [p.lat!, p.lng!] as [number, number])).pad(0.15))
+    if (ok.length) m.fitBounds(L.latLngBounds(ok.map(p => [p.lat!, p.lng!] as [number, number])).pad(0.15), { maxZoom: 15 })
   }, [pts, lang])
 
   return (
     <>
-      <div className="pagehead">
-        <div>
-          <h1>{t('map.title')}</h1>
-          <p className="muted">{t('map.hint')}</p>
-        </div>
+      <div className="map-head">
+        <p className="muted small">{t('map.hint')}</p>
         <div className="map-legend">
           {(['fresh', 'needs_check', 'stale'] as const).map(f => <span key={f}><i style={{ background: COLOR[f] }} />{t(('fresh.' + f) as Key)}</span>)}
           <span><i style={{ background: '#8a94a0' }} />{t('status.sold')} / {t('status.do_not_contact')}</span>

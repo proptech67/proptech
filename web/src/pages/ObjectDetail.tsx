@@ -5,6 +5,7 @@ import { useI18n } from '../i18n'
 import { Gallery, freshBadge, statusBadge } from '../ui'
 import type { Key } from '../i18n'
 import { parsePhotos } from './Objects'
+import { STATUSES, type LinkStatus } from './ClientCard'
 
 type Hist = { price_usd: number; at: string }
 type Listing = { source: string; url: string; price_usd: number; status: string; first_seen: string
@@ -19,7 +20,7 @@ type Outbox = { token: string; created_at: string; answered: boolean }
 
 export default function ObjectDetail() {
   const { pid } = useParams()
-  const { t, usd, date: d, district, source, num } = useI18n()
+  const { t, usd, usdRange, date: d, district, source, num } = useI18n()
   const [x, setX] = useState<Details | null>(null)
   const [phones, setPhones] = useState<{ phone: string; source: string }[] | null>(null)
   const [err, setErr] = useState('')
@@ -116,24 +117,32 @@ export default function ObjectDetail() {
 
           <section className="panel">
             <h2>{t('detail.onPortals', { n: x.listings.length })}</h2>
-            {x.listings.length > 1 && <p><Link to={`/duplicates/${pid}`}>{t('detail.duplicates')}</Link></p>}
+            {(() => {
+              const act = x.listings.filter(l => l.status === 'active')
+              const srcs = new Set(act.map(l => l.source)).size
+              const mn = Math.min(...act.map(l => l.price_usd)), mx = Math.max(...act.map(l => l.price_usd))
+              return srcs > 1 ? <p><span className="pill dup">{t('detail.portalSpread', { n: srcs, r: usdRange(mn, mx), p: usd(mx - mn), pc: mn ? Math.round(((mx - mn) / mn) * 1000) / 10 : 0 })}</span></p> : null
+            })()}
             {x.listings.length === 0 && <p className="muted">{t('detail.notOnPortals')}</p>}
-            {x.listings.length > 0 && (
-              <div className="tablewrap"><table>
-                <thead><tr><th>{t('detail.thPortal')}</th><th>{t('detail.thPriceNow')}</th><th>{t('detail.thHistory')}</th><th>{t('detail.thStatus')}</th><th>{t('detail.thFirstSeen')}</th></tr></thead>
+            {x.listings.length > 0 && (() => {
+              const mn = Math.min(...x.listings.filter(l => l.status === 'active').map(l => l.price_usd))
+              return <div className="tablewrap"><table>
+                <thead><tr><th>{t('detail.thPortal')}</th><th>{t('detail.thPriceNow')}</th><th>{t('detail.thDiff')}</th><th>{t('detail.thHistory')}</th><th>{t('detail.thStatus')}</th><th>{t('detail.thDate')}</th><th>{t('detail.thLink')}</th></tr></thead>
                 <tbody>
                   {x.listings.map((l, i) => (
                     <tr key={i}>
                       <td><b>{source(l.source)}</b></td>
                       <td>{usd(l.price_usd)}</td>
+                      <td className="small">{l.status !== 'active' || !isFinite(mn) ? '—' : l.price_usd === mn ? <span className="pill ok">{t('dup.min')}</span> : `+${usd(l.price_usd - mn)}`}</td>
                       <td className="small">{l.history.map(h => `${usd(h.price_usd)} (${d(h.at)})`).join(' → ')}</td>
                       <td>{l.status === 'active' ? <span className="pill ok">{t('detail.active')}</span> : <span className="pill">{t('detail.removed', { d: l.removed_at ? d(l.removed_at) : '' }).trim()}</span>}</td>
-                      <td>{d(l.first_seen)}</td>
+                      <td className="small">{d(l.first_seen)} – {d(l.last_seen)}</td>
+                      <td><a href={l.url} target="_blank" rel="noreferrer">{t('dup.open')}</a></td>
                     </tr>
                   ))}
                 </tbody>
               </table></div>
-            )}
+            })()}
           </section>
         </div>
 
@@ -145,6 +154,7 @@ export default function ObjectDetail() {
             {o?.exclusive && <button className={o.published ? 'ghost full' : 'primary full'} onClick={togglePublish}>
               {o.published ? t('objects.unpublish') : t('objects.publish')}</button>}
           </div>
+          <ObjectClients pid={pid!} />
           {o?.owner_name || o?.owner_phone ? (
             <div className="sidebox">
               <h3>{t('detail.owner')}</h3>
@@ -195,6 +205,72 @@ export default function ObjectDetail() {
           {err && <p className="msg err">{err}</p>}
         </aside>
       </div>
+    </div>
+  )
+}
+
+type OC = { object_id: string | null; clients: { id: string; name: string; budget_max_usd: number | null; rooms: number[] | null
+  districts: string[] | null; matches: boolean; status: LinkStatus | null }[] }
+
+/** "Suits your clients": matching clients with Offer (creates the client link), plus offering to any other client */
+function ObjectClients({ pid }: { pid: string }) {
+  const { t, usd, rooms, district } = useI18n()
+  const [x, setX] = useState<OC | null>(null)
+  const [pick, setPick] = useState('')
+  const [link, setLink] = useState<{ name: string; url: string } | null>(null)
+  const [err, setErr] = useState('')
+  const load = () => rpc<OC>('object_clients', { p_property_id: pid }).then(setX).catch(e => setErr(e.message))
+  useEffect(() => { load() }, [pid])
+  if (!x) return err ? <p className="msg err">{err}</p> : null
+  async function offer(cid: string) {
+    setErr('')
+    try {
+      const token = await rpc<string>('create_selection', { p_client_id: cid, p_own: [x!.object_id], p_network: [] })
+      setLink({ name: x!.clients.find(c => c.id === cid)?.name ?? '', url: `${location.origin}/s/${token}` }); setPick(''); load()
+    } catch (e) { setErr((e as Error).message) }
+  }
+  async function setStatus(cid: string, st: string) {
+    setErr('')
+    try { await rpc('set_client_object', { p_client_id: cid, p_object_id: x!.object_id, p_status: st }); load() }
+    catch (e) { setErr((e as Error).message) }
+  }
+  const shown = x.clients.filter(c => c.matches || c.status)
+  const others = x.clients.filter(c => !c.matches && !c.status)
+  return (
+    <div className="sidebox oc">
+      <h3>{t('oc.title')}</h3>
+      {!x.object_id && <p className="muted small">{t('oc.notOwn')}</p>}
+      {x.object_id && shown.length === 0 && <p className="muted small">{t('oc.none')}</p>}
+      <ul className="plain oc-list">
+        {shown.map(c => (
+          <li key={c.id}>
+            <div className="oc-who"><Link to={`/clients/${c.id}`}><b>{c.name}</b></Link>
+              <div className="muted small">{rooms(c.rooms?.join(',') ?? '')} · {c.districts?.map(district).join(', ')} · {t('clients.upTo', { p: usd(c.budget_max_usd) })}
+                {!c.matches && <> · {t('clients.manual')}</>}</div></div>
+            {c.status
+              ? <select className={'cst cst-' + c.status} aria-label={t('clients.statusFor')} value={c.status} onChange={e => setStatus(c.id, e.target.value)}>
+                  {STATUSES.map(s => <option key={s} value={s}>{t(('cstatus.' + s) as Key)}</option>)}
+                  <option value="none">{t('cstatus.none')}</option>
+                </select>
+              : <button className="primary small" onClick={() => offer(c.id)}>{t('oc.offer')}</button>}
+          </li>
+        ))}
+      </ul>
+      {x.object_id && others.length > 0 && (
+        <div className="oc-manual">
+          <div className="small">{t('oc.linkTitle')}</div>
+          <div className="row">
+            <select value={pick} onChange={e => setPick(e.target.value)}>
+              <option value="">{t('oc.pick')}</option>
+              {others.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+            <button className="ghost small" disabled={!pick} onClick={() => offer(pick)}>{t('oc.offer')}</button>
+          </div>
+        </div>
+      )}
+      {link && <div className="result ok small">{t('oc.linkReady', { name: link.name })} <a href={link.url} target="_blank" rel="noreferrer">{link.url}</a>
+        <button className="ghost small" onClick={() => navigator.clipboard.writeText(link.url)}>{t('clients.copy')}</button></div>}
+      {err && <p className="msg err">{err}</p>}
     </div>
   )
 }

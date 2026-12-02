@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import type { Session } from '@supabase/supabase-js'
 import { supabase, rpc, type Me } from './supabase'
@@ -11,11 +11,9 @@ import Network from './pages/Network'
 import Selection from './pages/Selection'
 import OwnerConfirm from './pages/OwnerConfirm'
 import Admin from './pages/Admin'
-import Duplicates, { DuplicatesList } from './pages/Duplicates'
+import ClientCard from './pages/ClientCard'
 import { LangSwitch, useI18n } from './i18n'
 import { Logo } from './ui'
-
-const MapView = lazy(() => import('./pages/MapView'))   // Leaflet loads only on the map screen
 
 export default function App() {
   const loc = useLocation()
@@ -69,12 +67,10 @@ export default function App() {
     <>
       <header className="top">
         <div className="top-in">
-          <Link to="/objects" className="brand"><Logo /></Link>
+          <Link to="/clients" className="brand"><Logo /></Link>
           <nav>
-            <NavLink to="/objects" end>{t('nav.objects')}</NavLink>
-            <NavLink to="/map">{t('nav.map')}</NavLink>
-            <NavLink to="/duplicates">{t('nav.duplicates')}</NavLink>
             <NavLink to="/clients">{t('nav.clients')}</NavLink>
+            <NavLink to="/objects">{t('nav.objects')}</NavLink>
             <NavLink to="/network">{t('nav.network')}</NavLink>
           </nav>
           <div className="top-right">
@@ -89,12 +85,10 @@ export default function App() {
           <Route path="/objects" element={<Objects />} />
           <Route path="/objects/:pid" element={<ObjectDetail />} />
           <Route path="/clients" element={<Clients />} />
+          <Route path="/clients/:cid" element={<ClientCard />} />
           <Route path="/network" element={<Network />} />
-          <Route path="/map" element={<Suspense fallback={<p className="loading">{t('common.loading')}</p>}><MapView /></Suspense>} />
-          <Route path="/duplicates" element={<DuplicatesList />} />
-          <Route path="/duplicates/:pid" element={<Duplicates />} />
           <Route path="/admin" element={<Admin />} />
-          <Route path="*" element={<Navigate to="/objects" />} />
+          <Route path="*" element={<Navigate to="/clients" />} />
         </Routes>
       </main>
     </>

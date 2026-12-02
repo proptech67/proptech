@@ -60,6 +60,20 @@ s,e=rpc(A,'request_cobroke',p_network_object_id=oid); check('A cobroke on own ob
 s,mc=rpc(A,'match_client',p_client_id=cid); check('A match_client finds own object', s==200 and any(m.get('kind')=='own' for m in (mc or [])), str(mc)[:120])
 s,tok=rpc(A,'create_selection',p_client_id=cid,p_own=[m['id'] for m in mc if m['kind']=='own'][:3],p_network=[]); check('A create_selection returns token', s==200 and isinstance(tok,str), str(tok)[:80])
 AN={**H,'Authorization':'Bearer '+ANON}
+# 006: client-object links (status per client) are agency-isolated: B cannot read, change, delete or create A's links
+own_ids=[m['id'] for m in mc if m['kind']=='own']
+s0,_=rpc(A,'set_client_object',p_client_id=cid,p_object_id=own_ids[0],p_status='interested')
+rB=requests.get(f'{SB}/rest/v1/client_objects?select=*&client_id=eq.{cid}',headers=B)
+pB=requests.patch(f'{SB}/rest/v1/client_objects?client_id=eq.{cid}',headers={**B,'Prefer':'return=representation'},json={'status':'rejected'})
+dB=requests.delete(f'{SB}/rest/v1/client_objects?client_id=eq.{cid}',headers={**B,'Prefer':'return=representation'})
+iB=requests.post(f'{SB}/rest/v1/client_objects',headers=B,json={'agency_id':meA['agency_id'],'client_id':cid,'object_id':own_ids[0],'status':'viewing','created_by':meB['user_id']})
+sB,eB=rpc(B,'set_client_object',p_client_id=cid,p_object_id=own_ids[0],p_status='rejected')
+_,mcA=rpc(A,'match_client',p_client_id=cid); stA={m['id']:m.get('link_status') for m in mcA or []}
+check('client-object links: B cannot read/update/delete/insert A links; A sees interested + offered from selection',
+      s0<300 and rB.status_code==200 and rB.json()==[] and pB.json()==[] and dB.json()==[] and iB.status_code>=400
+      and sB>=400 and (eB or {}).get('message')=='E_CLIENT_NOT_FOUND' and stA.get(own_ids[0])=='interested'
+      and all(stA.get(i)=='offered' for i in own_ids[1:3]),
+      f'{s0} {rB.text[:60]} {pB.text[:60]} {dB.text[:40]} {iB.status_code} {eB} {stA}')
 s,sel=rpc(AN,'get_selection',p_token=tok); check('anon opens selection with photos, no phones', s==200 and len(sel.get('items',[]))>=1 and any(i.get('photos') for i in sel['items']) and '+380' not in json.dumps(sel), json.dumps(sel,ensure_ascii=False)[:120])
 s,e=rpc(AN,'get_selection',p_token='nope'); check('bad selection token -> E_LINK_INVALID', s>=400 and (e or {}).get('message')=='E_LINK_INVALID', str(e)[:100])
 s,e=rpc(B,'match_client',p_client_id=cid); check('B match_client on A client -> E_CLIENT_NOT_FOUND', s>=400 and (e or {}).get('message')=='E_CLIENT_NOT_FOUND', str(e)[:100])

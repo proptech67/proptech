@@ -24,7 +24,7 @@ export function Photo({ src, alt, w = 800 }: { src?: string | null; alt: string;
   return <img className="photo" src={sized(src, w)} alt={alt} loading="lazy" onError={() => setBroken(true)} />
 }
 
-export type Badge = { text: string; kind?: 'excl' | 'net' | 'mine' | 'agency' | 'fresh' | 'needs_check' | 'stale' | 'status' | 'gone' }
+export type Badge = { text: string; kind?: 'excl' | 'net' | 'mine' | 'agency' | 'fresh' | 'needs_check' | 'stale' | 'status' | 'gone' | 'new' }
 export type Freshness = 'fresh' | 'needs_check' | 'stale'
 export type OwnerStatus = 'unverified' | 'checking' | 'confirmed' | 'sold' | 'do_not_contact' | 'no_answer'
 

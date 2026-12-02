@@ -4,7 +4,7 @@
 - 1 platform admin (admin@proptech-demo.test, separate flag, not an agency member)
 - 18 portal-only properties (2-4 portal listings each, different prices) with fake owner phones +38050000xxxx,
   imported by the agencies; owner statuses: unverified / checking / confirmed / sold / do_not_contact / no_answer
-- ~8 clients per agency (fake names and phones)
+- ~8 clients per agency (fake names and phones); a few per-client object statuses (interested / viewing / offered)
 - plausible Kyiv coordinates for properties that have none (agent-added objects)
 
 Usage: SB=https://<project>.supabase.co ANON=<anon key> SUPABASE_ACCESS_TOKEN=<pat> SB_REF=<project ref> \
@@ -195,6 +195,20 @@ def clients(hs):
             if r.status_code >= 300: raise RuntimeError(r.text)
         print(code, 'clients ok')
 
+# Per-client statuses (006): a few links so the client screen shows every state. Only when the client has none yet.
+CLIENT_LINKS = {'PRIMES': ('Марія Шевчук', ['interested', 'viewing']), 'BETA': ('Роман Захарченко', ['offered'])}
+
+def client_links(hs):
+    for code, (name, statuses) in CLIENT_LINKS.items():
+        h = hs[code]
+        r = requests.get(f'{SB}/rest/v1/clients?select=id&name=eq.{name}', headers=h).json()
+        if not r: continue
+        cid = r[0]['id']
+        if requests.get(f'{SB}/rest/v1/client_objects?select=object_id&client_id=eq.{cid}', headers=h).json(): continue
+        for m, st in zip(rpc(h, 'match_client', p_client_id=cid), statuses):
+            rpc(h, 'set_client_object', p_client_id=cid, p_object_id=m['id'], p_status=st)
+        print(code, name, 'links ok')
+
 def main():
     hs = {}
     for code, (email, name) in USERS.items():
@@ -214,6 +228,7 @@ def main():
     seed_service_side()
     flows(hs)
     clients(hs)
+    client_links(hs)
 
 if __name__ == '__main__':
     main()
