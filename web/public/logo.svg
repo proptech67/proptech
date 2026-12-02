@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Homeloop">
+  <path d="M50 30 L32 14 L14 30 A19 19 0 1 0 50 30" fill="none" stroke="#0E7C86" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M50 30 L32 14" fill="none" stroke="#14B8A6" stroke-width="6.5" stroke-linecap="round"/>
+  <circle cx="32" cy="38" r="5" fill="#14B8A6"/>
+</svg>

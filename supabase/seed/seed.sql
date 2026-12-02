@@ -1,5 +1,5 @@
 -- seed: сгенерировано gen_seed.py. Все данные вымышлены, телефоны тестовые.
-insert into public.agencies (name, join_code, daily_reveal_limit) values ('Primes','PRIMES',10), ('Агенція Бета','BETA',10) on conflict do nothing;
+insert into public.agencies (name, join_code, daily_reveal_limit) values ('Primes','PRIMES',10), ('Агенція Бета','BETA',10), ('Kyiv Home Realty','GAMMA',10) on conflict do nothing;
 select market.ingest_listing('domria','https://example.domria/kyiv/1-0','Печерський','вул. Євгена Коновальця','2',4,9,1,33.0,114000,50.42872,30.52925,'+380672458591','2026-09-11T12:00:00'::timestamptz);
 select market.ingest_listing('lun','https://example.lun/kyiv/2-0','Печерський','вул. Євгена Коновальця','42б',8,22,2,55.6,211000,50.42959,30.53172,'+380673678638','2026-11-16T12:00:00'::timestamptz);
 select market.ingest_listing('lun','https://example.lun/kyiv/2-0','Печерський','вул. Євгена Коновальця','42б',8,22,2,55.6,205000,50.42959,30.53172,'+380673678638','2026-11-30T12:00:00'::timestamptz);

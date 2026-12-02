@@ -1,32 +1,41 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { rpc, DISTRICTS } from '../supabase'
 import { useI18n } from '../i18n'
+import { ListingCard, FilterBar, applyFilters, emptyFilters } from '../ui'
 
 type Obj = {
   object_id: string; property_id: string; district: string; street: string; house: string
   floor: number | null; floors_total: number | null; rooms: number; area_m2: number; my_price: number
   exclusive: boolean; published: boolean; owner_name: string | null; owner_phone: string | null
   portal_listings: number; active_listings: number; portal_min_price: number | null
-  portal_max_price: number | null; days_on_market: number | null
+  portal_max_price: number | null; days_on_market: number | null; photos: string[] | null
 }
-type AddResult = { matched: boolean; confidence: number | null; already_in_my_base: boolean
+type AddResult = { object_id: string; matched: boolean; confidence: number | null; already_in_my_base: boolean
   portal_listings: number; active_listings: number; property_id: string }
 
 const empty = { district: DISTRICTS[0], street: '', house: '', floor: '', floors_total: '', rooms: '2',
-  area: '', price: '', exclusive: false, owner_name: '', owner_phone: '', notes: '' }
+  area: '', price: '', exclusive: false, owner_name: '', owner_phone: '', notes: '', photos: '' }
+
+export const parsePhotos = (s: string) => s.split(/\s+/).map(x => x.trim()).filter(x => /^https:\/\//.test(x))
 
 export default function Objects() {
-  const { t, usd, district, rooms, area } = useI18n()
+  const { t, usd, district, rooms } = useI18n()
   const [list, setList] = useState<Obj[]>([])
   const [f, setF] = useState(empty)
   const [res, setRes] = useState<AddResult | null>(null)
   const [err, setErr] = useState('')
   const [csv, setCsv] = useState('')
+  const [showAdd, setShowAdd] = useState(false)
   const [showCsv, setShowCsv] = useState(false)
+  const [flt, setFlt] = useState(emptyFilters)
+  const [loaded, setLoaded] = useState(false)
 
-  const load = () => rpc<Obj[]>('my_objects').then(setList).catch(e => setErr(e.message))
+  const load = () => rpc<Obj[]>('my_objects').then(l => { setList(l); setLoaded(true) }).catch(e => setErr(e.message))
   useEffect(() => { load() }, [])
+
+  const shown = useMemo(() => applyFilters(list, flt, o => ({ district: o.district, rooms: o.rooms, price: o.my_price,
+    text: `${o.street} ${o.house} ${o.district} ${district(o.district)}` })), [list, flt, district])
 
   const num = (s: string) => (s === '' ? null : Number(s))
   async function add(e: React.FormEvent) {
@@ -37,6 +46,8 @@ export default function Objects() {
         p_floors_total: num(f.floors_total), p_rooms: Number(f.rooms), p_area: Number(f.area),
         p_price: Number(f.price), p_exclusive: f.exclusive, p_owner_name: f.owner_name || null,
         p_owner_phone: f.owner_phone || null, p_notes: f.notes || null })
+      const photos = parsePhotos(f.photos)
+      if (photos.length) await rpc('set_object_photos', { p_object_id: r.object_id, p_photos: photos })
       setRes(r); setF(empty); load()
     } catch (e) { setErr((e as Error).message) }
   }
@@ -61,72 +72,79 @@ export default function Objects() {
   }
 
   return (
-    <div className="grid2">
-      <section className="card">
-        <h2>{t('objects.addTitle')}</h2>
-        <form onSubmit={add} className="form">
-          <select value={f.district} onChange={e => setF({ ...f, district: e.target.value })}>
-            {DISTRICTS.map(d => <option key={d} value={d}>{district(d)}</option>)}
-          </select>
-          <input placeholder={t('objects.street')} value={f.street} onChange={e => setF({ ...f, street: e.target.value })} required />
-          <div className="row">
+    <>
+      <div className="pagehead">
+        <h1>{t('objects.listTitle', { n: list.length })}</h1>
+        <div className="actions">
+          <button className="ghost" onClick={() => setShowCsv(!showCsv)}>{t('objects.csvToggle')}</button>
+          <button className="primary" onClick={() => setShowAdd(!showAdd)}>{t('objects.addToggle')}</button>
+        </div>
+      </div>
+
+      {showAdd && (
+        <section className="panel">
+          <h2>{t('objects.addTitle')}</h2>
+          <form onSubmit={add} className="formgrid">
+            <select value={f.district} onChange={e => setF({ ...f, district: e.target.value })}>
+              {DISTRICTS.map(d => <option key={d} value={d}>{district(d)}</option>)}
+            </select>
+            <input className="span2" placeholder={t('objects.street')} value={f.street} onChange={e => setF({ ...f, street: e.target.value })} required />
             <input placeholder={t('objects.house')} value={f.house} onChange={e => setF({ ...f, house: e.target.value })} required />
             <input placeholder={t('objects.floor')} value={f.floor} onChange={e => setF({ ...f, floor: e.target.value })} />
             <input placeholder={t('objects.floorsTotal')} value={f.floors_total} onChange={e => setF({ ...f, floors_total: e.target.value })} />
-          </div>
-          <div className="row">
             <select value={f.rooms} onChange={e => setF({ ...f, rooms: e.target.value })}>
               {[1, 2, 3, 4, 5].map(r => <option key={r} value={r}>{rooms(r)}</option>)}
             </select>
             <input placeholder={t('objects.area')} value={f.area} onChange={e => setF({ ...f, area: e.target.value })} required />
             <input placeholder={t('objects.price')} value={f.price} onChange={e => setF({ ...f, price: e.target.value })} required />
-          </div>
-          <div className="row">
             <input placeholder={t('objects.owner')} value={f.owner_name} onChange={e => setF({ ...f, owner_name: e.target.value })} />
             <input placeholder={t('objects.ownerPhone')} value={f.owner_phone} onChange={e => setF({ ...f, owner_phone: e.target.value })} />
-          </div>
-          <input placeholder={t('objects.notes')} value={f.notes} onChange={e => setF({ ...f, notes: e.target.value })} />
-          <label className="check"><input type="checkbox" checked={f.exclusive} onChange={e => setF({ ...f, exclusive: e.target.checked })} /> {t('objects.exclusive')}</label>
-          <button>{t('objects.add')}</button>
+            <input placeholder={t('objects.notes')} value={f.notes} onChange={e => setF({ ...f, notes: e.target.value })} />
+            <textarea className="span4" rows={2} placeholder={t('objects.photos')} value={f.photos} onChange={e => setF({ ...f, photos: e.target.value })} />
+            <label className="check span2"><input type="checkbox" checked={f.exclusive} onChange={e => setF({ ...f, exclusive: e.target.checked })} /> {t('objects.exclusive')}</label>
+            <button className="primary span2">{t('objects.add')}</button>
+          </form>
           <p className="muted small">{t('objects.ownerPrivate')}</p>
-        </form>
-        {res && (
-          <div className={'result ' + (res.matched ? 'ok' : '')}>
-            {res.already_in_my_base ? t('objects.already')
-              : res.matched
-                ? <>{t('objects.matched', { n: res.portal_listings, a: res.active_listings, c: Math.round((res.confidence ?? 0) * 100) })} <Link to={`/objects/${res.property_id}`}>{t('objects.history')}</Link></>
-                : t('objects.new')}
-          </div>
-        )}
-        <button className="link" onClick={() => setShowCsv(!showCsv)}>{t('objects.csvToggle')}</button>
-        {showCsv && (
-          <div className="form">
-            <p className="muted small">{t('objects.csvFormat')}</p>
-            <textarea rows={5} value={csv} onChange={e => setCsv(e.target.value)} />
-            <button onClick={importCsv} type="button">{t('objects.csvImport')}</button>
-          </div>
-        )}
-        {err && <p className="msg err">{err}</p>}
-      </section>
+          {res && (
+            <div className={'result ' + (res.matched ? 'ok' : '')}>
+              {res.already_in_my_base ? t('objects.already')
+                : res.matched
+                  ? <>{t('objects.matched', { n: res.portal_listings, a: res.active_listings, c: Math.round((res.confidence ?? 0) * 100) })} <Link to={`/objects/${res.property_id}`}>{t('objects.history')}</Link></>
+                  : t('objects.new')}
+            </div>
+          )}
+        </section>
+      )}
+      {showCsv && (
+        <section className="panel">
+          <p className="muted small">{t('objects.csvFormat')}</p>
+          <textarea rows={4} value={csv} onChange={e => setCsv(e.target.value)} />
+          <button className="primary" onClick={importCsv} type="button">{t('objects.csvImport')}</button>
+        </section>
+      )}
+      {err && <p className="msg err">{err}</p>}
 
-      <section className="card">
-        <h2>{t('objects.listTitle', { n: list.length })}</h2>
-        <table>
-          <thead><tr><th>{t('objects.thAddress')}</th><th>{t('objects.thParams')}</th><th>{t('objects.thMyPrice')}</th><th>{t('objects.thPortals')}</th><th>{t('objects.thOnMarket')}</th><th>{t('objects.thNetwork')}</th></tr></thead>
-          <tbody>
-            {list.map(o => (
-              <tr key={o.object_id}>
-                <td><Link to={`/objects/${o.property_id}`}>{o.street}, {o.house}</Link><div className="muted small">{district(o.district)}</div></td>
-                <td>{rooms(o.rooms)}, {area(o.area_m2)}, {o.floor ?? '?'}/{o.floors_total ?? '?'}</td>
-                <td>{usd(o.my_price)}{o.exclusive && <span className="tag">{t('objects.exclTag')}</span>}</td>
-                <td>{o.portal_listings ? <>{o.active_listings}/{o.portal_listings}<div className="muted small">{usd(o.portal_min_price)}–{usd(o.portal_max_price)}</div></> : '—'}</td>
-                <td>{o.days_on_market != null ? t('unit.days', { n: o.days_on_market }) : '—'}</td>
-                <td>{o.exclusive ? <button className="small" onClick={() => toggle(o)}>{o.published ? t('objects.unpublish') : t('objects.publish')}</button> : '—'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
-    </div>
+      <FilterBar f={flt} set={setFlt} count={shown.length} />
+      {loaded && list.length === 0 && <p className="empty">{t('objects.empty')}</p>}
+      {list.length > 0 && shown.length === 0 && <p className="empty">{t('objects.noResults')}</p>}
+      <div className="cards">
+        {shown.map(o => (
+          <ListingCard key={o.object_id} to={`/objects/${o.property_id}`}
+            d={{ photos: o.photos, price: o.my_price, rooms: o.rooms, area: o.area_m2, floor: o.floor, floorsTotal: o.floors_total,
+              district: o.district, street: o.street, house: o.house,
+              badges: [...(o.exclusive ? [{ text: t('badge.exclusive'), kind: 'excl' as const }] : []),
+                ...(o.published ? [{ text: t('badge.network'), kind: 'net' as const }] : [])] }}
+            footer={<>
+              <span className="muted small">
+                {o.portal_listings ? <>{t('objects.portalsShort', { a: o.active_listings, n: o.portal_listings })}
+                  {o.portal_min_price != null && <> · {usd(o.portal_min_price)}–{usd(o.portal_max_price)}</>}</> : t('objects.notOnPortals')}
+                {o.days_on_market != null && <> · {t('objects.daysOnMarket', { n: o.days_on_market })}</>}
+              </span>
+              {o.exclusive && <button className={o.published ? 'ghost small' : 'primary small'} onClick={() => toggle(o)}>
+                {o.published ? t('objects.unpublish') : t('objects.publish')}</button>}
+            </>} />
+        ))}
+      </div>
+    </>
   )
 }

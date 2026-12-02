@@ -14,7 +14,7 @@ streets = {
 sources = ['olx','domria','lun','rieltor']
 now = dt.datetime(2026,12,2,12,0)
 out = ["-- seed: сгенерировано gen_seed.py. Все данные вымышлены, телефоны тестовые.",
-       "insert into public.agencies (name, join_code, daily_reveal_limit) values ('Primes','PRIMES',10), ('Агенція Бета','BETA',10) on conflict do nothing;"]
+       "insert into public.agencies (name, join_code, daily_reveal_limit) values ('Primes','PRIMES',10), ('Агенція Бета','BETA',10), ('Kyiv Home Realty','GAMMA',10) on conflict do nothing;"]
 def q(s): return "'" + s.replace("'","''") + "'"
 n = 0; removed = []
 for district, sts in streets.items():

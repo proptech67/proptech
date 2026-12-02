@@ -203,7 +203,7 @@ returns json language plpgsql stable security definer set search_path = public, 
 declare v_ag uuid := public._require_agency(); v_lim int;
 begin
   if not exists (select 1 from public.visibility_grants g where g.agency_id = v_ag and g.property_id = p_property_id) then
-    raise exception 'E_NOT_VISIBLE';
+    raise exception 'E_NOT_FOUND';
   end if;
   select daily_reveal_limit into v_lim from public.agencies where id = v_ag;
   return json_build_object(
@@ -230,7 +230,7 @@ declare
   v_ag uuid := public._require_agency(); v_lim int; v_used int; v_c record; v_phones json;
 begin
   if not exists (select 1 from public.visibility_grants g where g.agency_id = v_ag and g.property_id = p_property_id) then
-    raise exception 'E_NOT_VISIBLE';
+    raise exception 'E_NOT_FOUND';
   end if;
   select daily_reveal_limit into v_lim from public.agencies where id = v_ag;
   select count(*) into v_used from pii.reveal_log where user_id = auth.uid() and revealed_at > date_trunc('day', now());
