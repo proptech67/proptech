@@ -306,3 +306,4 @@ select.cst { width: auto; border: 1px solid transparent; padding: 5px 8px; font-
   .mapbox { height: 60vh; min-height: 320px; }
   .sendbar { border-radius: 14px; }
 }
+.detail-grid > *, .split > * { min-width: 0; }   /* wide portal table scrolls inside its box on phones */
