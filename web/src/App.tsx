@@ -9,9 +9,11 @@ import ObjectDetail from './pages/ObjectDetail'
 import Clients from './pages/Clients'
 import Network from './pages/Network'
 import Selection from './pages/Selection'
+import { APP_NAME, LangSwitch, useI18n } from './i18n'
 
 export default function App() {
   const loc = useLocation()
+  const { t } = useI18n()
   const [session, setSession] = useState<Session | null>(null)
   const [me, setMe] = useState<Me | null | undefined>(undefined)
   const [ready, setReady] = useState(false)
@@ -29,20 +31,21 @@ export default function App() {
   if (loc.pathname.startsWith('/s/')) return <Routes><Route path="/s/:token" element={<Selection />} /></Routes>
   if (!ready) return null
   if (!session) return <Login />
-  if (me === undefined) return <div className="page">Загрузка…</div>
+  if (me === undefined) return <div className="page">{t('common.loading')}</div>
   if (me === null) return <Join onJoined={loadMe} />
 
   return (
     <>
       <header className="top">
-        <strong>Estate Network</strong>
+        <strong>{APP_NAME}</strong>
         <nav>
-          <NavLink to="/objects">Мои объекты</NavLink>
-          <NavLink to="/clients">Клиенты</NavLink>
-          <NavLink to="/network">Сеть</NavLink>
+          <NavLink to="/objects">{t('nav.objects')}</NavLink>
+          <NavLink to="/clients">{t('nav.clients')}</NavLink>
+          <NavLink to="/network">{t('nav.network')}</NavLink>
         </nav>
         <span className="muted">{me.full_name} · {me.agency_name}</span>
-        <button className="link" onClick={() => supabase.auth.signOut()}>Выйти</button>
+        <LangSwitch />
+        <button className="link" onClick={() => supabase.auth.signOut()}>{t('common.signOut')}</button>
       </header>
       <main className="page">
         <Routes>

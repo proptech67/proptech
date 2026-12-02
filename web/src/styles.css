@@ -30,3 +30,9 @@ th { font-size: 12px; text-transform: uppercase; color: #6b7485; }
 ul.plain { list-style: none; padding: 0; } ul.plain li { padding: 8px 0; border-bottom: 1px solid #eef0f4; }
 ul.plain li.sel { background: #f5f8ff; }
 .watermark { margin-top: 24px; text-align: center; }
+.langswitch { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
+.langswitch button.link { padding: 2px 2px; font-size: 13px; opacity: .65; }
+.langswitch button.link.on { opacity: 1; font-weight: 600; }
+.langswitch .sep { opacity: .5; }
+.langbar { display: flex; justify-content: flex-end; }
+.narrowpage .langbar { margin-bottom: 4px; }

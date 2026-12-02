@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { supabase, rpc, usd, DISTRICTS, type Me } from '../supabase'
+import { supabase, rpc, DISTRICTS, type Me } from '../supabase'
+import { useI18n } from '../i18n'
 
 type Client = { id: string; name: string; phone: string | null; budget_max_usd: number | null
   rooms: number[] | null; districts: string[] | null; attached_until: string }
@@ -7,6 +8,7 @@ type Match = { kind: 'own' | 'network'; id: string; district: string; street: st
   rooms: number; area_m2: number; floor: number | null; price_usd: number; agency_name: string | null }
 
 export default function Clients() {
+  const { t, usd, district, rooms, area } = useI18n()
   const [me, setMe] = useState<Me | null>(null)
   const [list, setList] = useState<Client[]>([])
   const [f, setF] = useState({ name: '', phone: '', budget: '', rooms: '2', district: DISTRICTS[0] })
@@ -49,55 +51,55 @@ export default function Clients() {
   return (
     <div className="grid2">
       <section className="card">
-        <h2>Новый клиент</h2>
+        <h2>{t('clients.newTitle')}</h2>
         <form className="form" onSubmit={add}>
-          <input placeholder="Имя" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} required />
-          <input placeholder="Телефон" value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} />
+          <input placeholder={t('clients.name')} value={f.name} onChange={e => setF({ ...f, name: e.target.value })} required />
+          <input placeholder={t('clients.phone')} value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} />
           <div className="row">
             <select value={f.rooms} onChange={e => setF({ ...f, rooms: e.target.value })}>
-              {[1, 2, 3, 4].map(r => <option key={r} value={r}>{r}-к</option>)}
+              {[1, 2, 3, 4].map(r => <option key={r} value={r}>{rooms(r)}</option>)}
             </select>
             <select value={f.district} onChange={e => setF({ ...f, district: e.target.value })}>
-              {DISTRICTS.map(d => <option key={d}>{d}</option>)}
+              {DISTRICTS.map(d => <option key={d} value={d}>{district(d)}</option>)}
             </select>
-            <input placeholder="Бюджет до, $" value={f.budget} onChange={e => setF({ ...f, budget: e.target.value })} />
+            <input placeholder={t('clients.budget')} value={f.budget} onChange={e => setF({ ...f, budget: e.target.value })} />
           </div>
-          <button>Добавить клиента</button>
-          <p className="muted small">Клиент закрепляется за агентом на 90 дней.</p>
+          <button>{t('clients.add')}</button>
+          <p className="muted small">{t('clients.attached')}</p>
         </form>
-        <h2>Клиенты ({list.length})</h2>
+        <h2>{t('clients.listTitle', { n: list.length })}</h2>
         <ul className="plain">
           {list.map(c => (
             <li key={c.id} className={active?.id === c.id ? 'sel' : ''}>
-              <b>{c.name}</b> · {c.rooms?.join(',')}-к · {c.districts?.join(', ')} · до {usd(c.budget_max_usd)}
-              <button className="small" onClick={() => match(c)}>Подобрать</button>
+              <b>{c.name}</b> · {rooms(c.rooms?.join(',') ?? '')} · {c.districts?.map(district).join(', ')} · {t('clients.upTo', { p: usd(c.budget_max_usd) })}
+              <button className="small" onClick={() => match(c)}>{t('clients.match')}</button>
             </li>
           ))}
         </ul>
       </section>
 
       <section className="card">
-        <h2>{active ? `Подбор: ${active.name}` : 'Подбор'}</h2>
-        {!active && <p className="muted">Выберите клиента слева.</p>}
-        {active && matches.length === 0 && <p className="muted">Ничего не подходит в вашей базе и в экслюзивах сети.</p>}
+        <h2>{active ? t('clients.matchFor', { name: active.name }) : t('clients.matchTitle')}</h2>
+        {!active && <p className="muted">{t('clients.pickClient')}</p>}
+        {active && matches.length === 0 && <p className="muted">{t('clients.noMatches')}</p>}
         {matches.length > 0 && (
           <table>
-            <thead><tr><th></th><th>Объект</th><th>Цена</th><th>Источник</th></tr></thead>
+            <thead><tr><th></th><th>{t('clients.thObject')}</th><th>{t('clients.thPrice')}</th><th>{t('clients.thSource')}</th></tr></thead>
             <tbody>
               {matches.map(m => (
                 <tr key={m.kind + m.id}>
                   <td><input type="checkbox" checked={picked.has(m.id)} onChange={() => tog(m.id)} /></td>
-                  <td>{m.street}{m.house ? `, ${m.house}` : ''} · {m.rooms}-к · {m.area_m2} м²<div className="muted small">{m.district}</div></td>
+                  <td>{m.street}{m.house ? `, ${m.house}` : ''} · {rooms(m.rooms)} · {area(m.area_m2)}<div className="muted small">{district(m.district)}</div></td>
                   <td>{usd(m.price_usd)}</td>
-                  <td>{m.kind === 'own' ? 'моя база' : <span className="tag">сеть: {m.agency_name}</span>}</td>
+                  <td>{m.kind === 'own' ? t('clients.own') : <span className="tag">{t('clients.network', { a: m.agency_name ?? '' })}</span>}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         )}
-        {picked.size > 0 && <button onClick={send}>Создать подборку ({picked.size})</button>}
-        {link && <div className="result ok">Ссылка для клиента (14 дней): <a href={link} target="_blank">{link}</a>
-          <button className="small" onClick={() => navigator.clipboard.writeText(link)}>Копировать</button></div>}
+        {picked.size > 0 && <button onClick={send}>{t('clients.createSelection', { n: picked.size })}</button>}
+        {link && <div className="result ok">{t('clients.link')} <a href={link} target="_blank">{link}</a>
+          <button className="small" onClick={() => navigator.clipboard.writeText(link)}>{t('clients.copy')}</button></div>}
         {err && <p className="msg err">{err}</p>}
       </section>
     </div>

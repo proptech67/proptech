@@ -94,9 +94,9 @@ create or replace function public.join_agency(p_code text, p_full_name text)
 returns uuid language plpgsql security definer set search_path = public, extensions as $$
 declare v_ag uuid;
 begin
-  if auth.uid() is null then raise exception 'not signed in'; end if;
+  if auth.uid() is null then raise exception 'E_NOT_SIGNED_IN'; end if;
   select id into v_ag from public.agencies where join_code = upper(trim(p_code));
-  if v_ag is null then raise exception 'Неверный код агентства'; end if;
+  if v_ag is null then raise exception 'E_BAD_AGENCY_CODE'; end if;
   insert into public.memberships (user_id, agency_id, full_name)
   values (auth.uid(), v_ag, p_full_name)
   on conflict (user_id) do update set agency_id = excluded.agency_id, full_name = excluded.full_name;
@@ -116,7 +116,7 @@ create or replace function public._require_agency() returns uuid
 language plpgsql stable security definer set search_path = public, extensions as $$
 declare v uuid := public.current_agency();
 begin
-  if v is null then raise exception 'Нет агентства'; end if;
+  if v is null then raise exception 'E_NO_AGENCY'; end if;
   return v;
 end $$;
 
@@ -203,7 +203,7 @@ returns json language plpgsql stable security definer set search_path = public, 
 declare v_ag uuid := public._require_agency(); v_lim int;
 begin
   if not exists (select 1 from public.visibility_grants g where g.agency_id = v_ag and g.property_id = p_property_id) then
-    raise exception 'Объект не в вашем поле видимости';
+    raise exception 'E_NOT_VISIBLE';
   end if;
   select daily_reveal_limit into v_lim from public.agencies where id = v_ag;
   return json_build_object(
@@ -230,15 +230,15 @@ declare
   v_ag uuid := public._require_agency(); v_lim int; v_used int; v_c record; v_phones json;
 begin
   if not exists (select 1 from public.visibility_grants g where g.agency_id = v_ag and g.property_id = p_property_id) then
-    raise exception 'Объект не в вашем поле видимости';
+    raise exception 'E_NOT_VISIBLE';
   end if;
   select daily_reveal_limit into v_lim from public.agencies where id = v_ag;
   select count(*) into v_used from pii.reveal_log where user_id = auth.uid() and revealed_at > date_trunc('day', now());
-  if v_used >= v_lim then raise exception 'Дневной лимит открытия номеров исчерпан (%)', v_lim; end if;
+  if v_used >= v_lim then raise exception 'E_REVEAL_LIMIT:%', v_lim; end if;
 
   select json_agg(json_build_object('phone', pii.dec(c.phone_enc), 'source', c.source)) into v_phones
   from pii.contacts c where c.property_id = p_property_id and c.phone_enc is not null;
-  if v_phones is null then raise exception 'Контактов с порталов нет'; end if;
+  if v_phones is null then raise exception 'E_NO_PORTAL_CONTACTS'; end if;
 
   for v_c in select id from pii.contacts where property_id = p_property_id and phone_enc is not null loop
     insert into pii.reveal_log (agency_id, user_id, contact_id, property_id) values (v_ag, auth.uid(), v_c.id, p_property_id);
@@ -256,7 +256,7 @@ declare v_ag uuid := public._require_agency();
 begin
   update public.agency_objects set published = p_published
   where id = p_object_id and agency_id = v_ag and exclusive = true;
-  if not found then raise exception 'Публиковать в сеть можно только свой экслюзив'; end if;
+  if not found then raise exception 'E_ONLY_OWN_EXCLUSIVE'; end if;
   insert into public.events (agency_id, actor, type, payload)
   values (v_ag, auth.uid(), case when p_published then 'published' else 'unpublished' end,
           json_build_object('object_id', p_object_id)::jsonb);
@@ -281,8 +281,8 @@ returns void language plpgsql security definer set search_path = public, extensi
 declare v_ag uuid := public._require_agency(); v_owner uuid;
 begin
   select agency_id into v_owner from public.agency_objects where id = p_network_object_id and published;
-  if v_owner is null then raise exception 'Объект не опубликован'; end if;
-  if v_owner = v_ag then raise exception 'Это ваш объект'; end if;
+  if v_owner is null then raise exception 'E_NOT_PUBLISHED'; end if;
+  if v_owner = v_ag then raise exception 'E_OWN_OBJECT'; end if;
   -- событие у владельца экслюзива; запрашивающее агентство раскрывает только своё имя
   insert into public.events (agency_id, actor, type, payload)
   values (v_owner, null, 'cobroke_request',
@@ -300,7 +300,7 @@ language plpgsql stable security definer set search_path = public, market, exten
 declare v_ag uuid := public._require_agency(); c public.clients;
 begin
   select * into c from public.clients cl where cl.id = p_client_id and cl.agency_id = v_ag;
-  if c.id is null then raise exception 'Клиент не найден'; end if;
+  if c.id is null then raise exception 'E_CLIENT_NOT_FOUND'; end if;
   return query
     select 'own'::text, o.id, p.district, p.street, p.house, p.rooms, p.area_m2, p.floor, o.price_usd, null::text
     from public.agency_objects o join market.properties p on p.id = o.property_id
@@ -325,7 +325,7 @@ returns text language plpgsql security definer set search_path = public, extensi
 declare v_ag uuid := public._require_agency(); v_sel uuid; v_token text;
 begin
   if not exists (select 1 from public.clients where id = p_client_id and agency_id = v_ag) then
-    raise exception 'Клиент не найден';
+    raise exception 'E_CLIENT_NOT_FOUND';
   end if;
   insert into public.selections (agency_id, client_id, created_by) values (v_ag, p_client_id, auth.uid())
   returning id, token into v_sel, v_token;
@@ -345,7 +345,7 @@ returns json language plpgsql stable security definer set search_path = public, 
 declare s public.selections;
 begin
   select * into s from public.selections where token = p_token;
-  if s.id is null or s.expires_at < now() then raise exception 'Ссылка недействительна или истекла'; end if;
+  if s.id is null or s.expires_at < now() then raise exception 'E_LINK_INVALID'; end if;
   return json_build_object(
     'agency', (select name from public.agencies where id = s.agency_id),
     'agent',  (select full_name from public.memberships where user_id = s.created_by),

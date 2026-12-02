@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { rpc, supabase } from '../supabase'
+import { LangSwitch, useI18n } from '../i18n'
 
 export default function Join({ onJoined }: { onJoined: () => void }) {
+  const { t } = useI18n()
   const [code, setCode] = useState('')
   const [name, setName] = useState('')
   const [err, setErr] = useState('')
@@ -13,12 +15,13 @@ export default function Join({ onJoined }: { onJoined: () => void }) {
   return (
     <div className="center">
       <form className="card narrow" onSubmit={submit}>
-        <h2>Присоединиться к агентству</h2>
-        <p className="muted">Демо-коды: <b>PRIMES</b> или <b>BETA</b>. Зайдите под двумя аккаунтами в разные агентства — и проверьте, что они не видят друг друга.</p>
-        <input placeholder="Ваше имя" value={name} onChange={e => setName(e.target.value)} required />
-        <input placeholder="Код агентства" value={code} onChange={e => setCode(e.target.value)} required />
-        <button>Присоединиться</button>
-        <button type="button" className="link" onClick={() => supabase.auth.signOut()}>Выйти</button>
+        <div className="langbar"><LangSwitch /></div>
+        <h2>{t('join.title')}</h2>
+        <p className="muted">{t('join.codes')} <b>PRIMES</b> {t('join.or')} <b>BETA</b>. {t('join.hint')}</p>
+        <input placeholder={t('join.name')} value={name} onChange={e => setName(e.target.value)} required />
+        <input placeholder={t('join.code')} value={code} onChange={e => setCode(e.target.value)} required />
+        <button>{t('join.submit')}</button>
+        <button type="button" className="link" onClick={() => supabase.auth.signOut()}>{t('common.signOut')}</button>
         {err && <p className="msg err">{err}</p>}
       </form>
     </div>

@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
-import { rpc, usd } from '../supabase'
+import { rpc } from '../supabase'
+import { useI18n } from '../i18n'
 
 type N = { network_object_id: string; agency_name: string; district: string; street: string; rooms: number
   area_m2: number; floor: number | null; floors_total: number | null; price_usd: number; is_mine: boolean }
 
 export default function Network() {
+  const { t, usd, district, rooms, area } = useI18n()
   const [list, setList] = useState<N[]>([])
   const [sent, setSent] = useState<Set<string>>(new Set())
   const [err, setErr] = useState('')
@@ -17,18 +19,18 @@ export default function Network() {
 
   return (
     <div className="card">
-      <h2>Экслюзивы сети ({list.length})</h2>
-      <p className="muted">Только то, что агентства сами опубликовали. Без номера дома и без контактов собственника — контакт открывается по согласию владельца экслюзива.</p>
+      <h2>{t('network.title', { n: list.length })}</h2>
+      <p className="muted">{t('network.hint')}</p>
       <table>
-        <thead><tr><th>Агентство</th><th>Объект</th><th>Цена</th><th></th></tr></thead>
+        <thead><tr><th>{t('network.thAgency')}</th><th>{t('network.thObject')}</th><th>{t('network.thPrice')}</th><th></th></tr></thead>
         <tbody>
           {list.map(n => (
             <tr key={n.network_object_id}>
-              <td>{n.agency_name}{n.is_mine && <span className="tag">моё</span>}</td>
-              <td>{n.street} · {n.rooms}-к · {n.area_m2} м² · {n.floor ?? '?'}/{n.floors_total ?? '?'}<div className="muted small">{n.district}</div></td>
+              <td>{n.agency_name}{n.is_mine && <span className="tag">{t('network.mine')}</span>}</td>
+              <td>{n.street} · {rooms(n.rooms)} · {area(n.area_m2)} · {n.floor ?? '?'}/{n.floors_total ?? '?'}<div className="muted small">{district(n.district)}</div></td>
               <td>{usd(n.price_usd)}</td>
-              <td>{!n.is_mine && (sent.has(n.network_object_id) ? 'Запрос отправлен'
-                : <button className="small" onClick={() => req(n.network_object_id)}>Запросить совместную продажу</button>)}</td>
+              <td>{!n.is_mine && (sent.has(n.network_object_id) ? t('network.sent')
+                : <button className="small" onClick={() => req(n.network_object_id)}>{t('network.request')}</button>)}</td>
             </tr>
           ))}
         </tbody>
