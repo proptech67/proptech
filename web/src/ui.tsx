@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { APP_NAME, useI18n } from './i18n'
+import { APP_NAME, useI18n, type I18n, type Key } from './i18n'
 import { DISTRICTS } from './supabase'
 
 export function Logo({ size = 30, withName = true }: { size?: number; withName?: boolean }) {
@@ -24,10 +24,25 @@ export function Photo({ src, alt, w = 800 }: { src?: string | null; alt: string;
   return <img className="photo" src={sized(src, w)} alt={alt} loading="lazy" onError={() => setBroken(true)} />
 }
 
+export type Badge = { text: string; kind?: 'excl' | 'net' | 'mine' | 'agency' | 'fresh' | 'needs_check' | 'stale' | 'status' | 'gone' }
+export type Freshness = 'fresh' | 'needs_check' | 'stale'
+export type OwnerStatus = 'unverified' | 'checking' | 'confirmed' | 'sold' | 'do_not_contact' | 'no_answer'
+
+/** Freshness badge (fresh / needs check / stale) */
+export function freshBadge(t: I18n['t'], f?: string | null): Badge[] {
+  if (!f) return []
+  return [{ text: t(('fresh.' + f) as Key), kind: f as Badge['kind'] }]
+}
+/** Owner status badge; nothing for the default "not checked" state */
+export function statusBadge(t: I18n['t'], s?: string | null): Badge[] {
+  if (!s || s === 'unverified') return []
+  return [{ text: t(('status.' + s) as Key), kind: s === 'sold' || s === 'do_not_contact' ? 'gone' : 'status' }]
+}
+
 export type CardData = {
   photos?: string[] | null; price: number; rooms: number; area: number
   floor: number | null; floorsTotal: number | null; district: string; street: string; house?: string | null
-  badges?: { text: string; kind?: 'excl' | 'net' | 'mine' | 'agency' }[]
+  badges?: Badge[]
 }
 
 export function ListingCard({ d, to, footer, top, selected, onClick }: {

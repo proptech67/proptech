@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { rpc, DISTRICTS } from '../supabase'
 import { useI18n } from '../i18n'
-import { ListingCard, FilterBar, applyFilters, emptyFilters } from '../ui'
+import { ListingCard, FilterBar, applyFilters, emptyFilters, freshBadge, statusBadge } from '../ui'
 
 type Obj = {
   object_id: string; property_id: string; district: string; street: string; house: string
@@ -10,6 +10,7 @@ type Obj = {
   exclusive: boolean; published: boolean; owner_name: string | null; owner_phone: string | null
   portal_listings: number; active_listings: number; portal_min_price: number | null
   portal_max_price: number | null; days_on_market: number | null; photos: string[] | null
+  owner_status: string; freshness: string
 }
 type AddResult = { object_id: string; matched: boolean; confidence: number | null; already_in_my_base: boolean
   portal_listings: number; active_listings: number; property_id: string }
@@ -133,7 +134,8 @@ export default function Objects() {
             d={{ photos: o.photos, price: o.my_price, rooms: o.rooms, area: o.area_m2, floor: o.floor, floorsTotal: o.floors_total,
               district: o.district, street: o.street, house: o.house,
               badges: [...(o.exclusive ? [{ text: t('badge.exclusive'), kind: 'excl' as const }] : []),
-                ...(o.published ? [{ text: t('badge.network'), kind: 'net' as const }] : [])] }}
+                ...(o.published ? [{ text: t('badge.network'), kind: 'net' as const }] : []),
+                ...freshBadge(t, o.freshness), ...statusBadge(t, o.owner_status)] }}
             footer={<>
               <span className="muted small">
                 {o.portal_listings ? <>{t('objects.portalsShort', { a: o.active_listings, n: o.portal_listings })}

@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { rpc } from '../supabase'
 import { useI18n } from '../i18n'
-import { Gallery } from '../ui'
+import { Gallery, freshBadge, statusBadge } from '../ui'
+import type { Key } from '../i18n'
 import { parsePhotos } from './Objects'
 
 type Hist = { price_usd: number; at: string }
@@ -12,7 +13,9 @@ type MyObj = { id: string; price_usd: number; exclusive: boolean; published: boo
   owner_phone: string | null; notes: string | null; photos: string[] | null; created_at: string }
 type Details = { property: { district: string; street: string; house: string; floor: number; floors_total: number
   rooms: number; area_m2: number }; my_object: MyObj | null; listings: Listing[]; portal_contacts_available: number
-  reveals_left_today: number }
+  reveals_left_today: number; owner_status: string; freshness: string; verified_at: string | null
+  i_requested: boolean; can_reveal: boolean; i_revealed: boolean }
+type Outbox = { token: string; created_at: string; answered: boolean }
 
 export default function ObjectDetail() {
   const { pid } = useParams()
@@ -22,8 +25,13 @@ export default function ObjectDetail() {
   const [err, setErr] = useState('')
   const [editing, setEditing] = useState(false)
   const [photoText, setPhotoText] = useState('')
+  const [outbox, setOutbox] = useState<Outbox[]>([])
+  const [callMsg, setCallMsg] = useState('')
 
-  const load = () => rpc<Details>('object_details', { p_property_id: pid }).then(setX).catch(e => setErr(e.message))
+  const load = () => rpc<Details>('object_details', { p_property_id: pid }).then(v => {
+    setX(v)
+    if (v.i_requested) rpc<Outbox[]>('demo_outbox', { p_property_id: pid }).then(setOutbox).catch(() => setOutbox([]))
+  }).catch(e => setErr(e.message))
   useEffect(() => { load() }, [pid])
 
   async function reveal() {
@@ -32,6 +40,21 @@ export default function ObjectDetail() {
       const r = await rpc<{ phones: { phone: string; source: string }[] }>('reveal_phone', { p_property_id: pid })
       setPhones(r.phones); load()
     } catch (e) { setErr((e as Error).message) }
+  }
+  async function requestContact() {
+    setErr('')
+    try { await rpc('request_contact', { p_property_id: pid }); load() } catch (e) { setErr((e as Error).message) }
+  }
+  async function call(outcome: 'actual' | 'sold' | 'price_changed') {
+    setErr(''); setCallMsg('')
+    let price: number | null = null
+    if (outcome === 'price_changed') {
+      const v = prompt(t('owner.pricePrompt'))
+      if (!v || !Number(v.replace(/\D/g, ''))) return
+      price = Number(v.replace(/\D/g, ''))
+    }
+    try { await rpc('report_call', { p_property_id: pid, p_outcome: outcome, p_price: price }); setCallMsg(t('owner.callSaved')); load() }
+    catch (e) { setErr((e as Error).message) }
   }
   async function savePhotos() {
     if (!x?.my_object) return
@@ -60,6 +83,7 @@ export default function ObjectDetail() {
         <div className="detail-badges">
           {o?.exclusive && <span className="badge excl">{t('badge.exclusive')}</span>}
           {o?.published && <span className="badge net">{t('badge.network')}</span>}
+          {[...freshBadge(t, x.freshness), ...statusBadge(t, x.owner_status)].map((b, i) => <span key={i} className={'badge ' + b.kind}>{b.text}</span>)}
         </div>
       </div>
 
@@ -92,6 +116,7 @@ export default function ObjectDetail() {
 
           <section className="panel">
             <h2>{t('detail.onPortals', { n: x.listings.length })}</h2>
+            {x.listings.length > 1 && <p><Link to={`/duplicates/${pid}`}>{t('detail.duplicates')}</Link></p>}
             {x.listings.length === 0 && <p className="muted">{t('detail.notOnPortals')}</p>}
             {x.listings.length > 0 && (
               <div className="tablewrap"><table>
@@ -126,13 +151,45 @@ export default function ObjectDetail() {
               <p><b>{o.owner_name}</b><br />{o.owner_phone}</p>
             </div>
           ) : null}
-          {(x.listings.length > 0 || x.portal_contacts_available > 0 || phones) && <div className="sidebox">
-            <h3>{t('detail.contactTitle')}</h3>
+          {(x.listings.length > 0 || x.portal_contacts_available > 0 || phones || x.owner_status !== 'unverified') && <div className="sidebox">
+            <h3>{t('owner.title')}</h3>
+            <p><span className={'pill st-' + x.owner_status}>{t(('status.' + x.owner_status) as Key)}</span>
+              {x.verified_at && <span className="muted small"> · {t('owner.checkedAt', { d: d(x.verified_at) })}</span>}</p>
             {phones
               ? <ul className="plain">{phones.map((ph, i) => <li key={i}><b className="phone">{ph.phone}</b> <span className="muted">({source(ph.source)})</span></li>)}</ul>
-              : x.portal_contacts_available > 0
-                ? <button className="primary full" onClick={reveal}>{t('detail.reveal', { n: x.reveals_left_today })}</button>
-                : <p className="muted">{t('detail.noContacts')}</p>}
+              : x.owner_status === 'confirmed'
+                ? (x.can_reveal
+                    ? <button className="primary full" onClick={reveal}>{t('detail.reveal', { n: x.reveals_left_today })}</button>
+                    : <p className="muted">{t('owner.confirmedNoConsent')}</p>)
+                : x.owner_status === 'checking'
+                  ? <p className="muted">{t('owner.checkingHint')}</p>
+                  : x.owner_status === 'sold' ? <p className="muted">{t('owner.soldHint')}</p>
+                  : x.owner_status === 'do_not_contact' ? <p className="muted">{t('owner.dncHint')}</p>
+                  : x.owner_status === 'no_answer'
+                    ? <><p className="muted">{t('owner.noAnswerHint')}</p>
+                        <ul className="plain">{x.listings.filter(l => l.status === 'active').map((l, i) =>
+                          <li key={i}><a href={l.url} target="_blank" rel="noreferrer">{source(l.source)} ↗</a></li>)}</ul></>
+                    : x.portal_contacts_available > 0
+                      ? <><button className="primary full" onClick={requestContact}>{t('owner.request')}</button>
+                          <p className="muted small">{t('owner.requestHint')}</p></>
+                      : <p className="muted">{t('detail.noContacts')}</p>}
+            {outbox.slice(0, 1).map(m => (
+              <div key={m.token} className="demo-sms">
+                <a href={`/o/${m.token}`} target="_blank" rel="noreferrer">{t('owner.simulate')}</a>
+                <div className="muted small">{t('owner.simulateNote')}</div>
+              </div>
+            ))}
+            {(phones || x.i_revealed) && x.owner_status !== 'sold' && x.owner_status !== 'do_not_contact' && (
+              <div className="calltap">
+                <div className="small">{t('owner.callTitle')}</div>
+                <div className="row">
+                  <button className="ghost small" onClick={() => call('actual')}>{t('owner.callActual')}</button>
+                  <button className="ghost small" onClick={() => call('sold')}>{t('owner.callSold')}</button>
+                  <button className="ghost small" onClick={() => call('price_changed')}>{t('owner.callPrice')}</button>
+                </div>
+                {callMsg && <div className="muted small">{callMsg}</div>}
+              </div>
+            )}
             <p className="muted small">{t('detail.revealLogged')}</p>
           </div>}
           {err && <p className="msg err">{err}</p>}

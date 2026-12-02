@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { supabase, rpc, DISTRICTS, type Me } from '../supabase'
 import { useI18n } from '../i18n'
-import { ListingCard } from '../ui'
+import { ListingCard, freshBadge } from '../ui'
 
 type Client = { id: string; name: string; phone: string | null; budget_max_usd: number | null
   rooms: number[] | null; districts: string[] | null; attached_until: string }
 type Match = { kind: 'own' | 'network'; id: string; district: string; street: string; house: string | null
-  rooms: number; area_m2: number; floor: number | null; price_usd: number; agency_name: string | null; photo: string | null }
+  rooms: number; area_m2: number; floor: number | null; price_usd: number; agency_name: string | null; photo: string | null; freshness: string; property_id: string | null }
 
 export default function Clients() {
   const { t, usd, district, rooms } = useI18n()
@@ -103,7 +103,8 @@ export default function Clients() {
             <ListingCard key={m.kind + m.id} selected={picked.has(m.id)} onClick={() => tog(m.id)}
               d={{ photos: m.photo ? [m.photo] : [], price: m.price_usd, rooms: m.rooms, area: m.area_m2, floor: m.floor, floorsTotal: null,
                 district: m.district, street: m.street, house: m.house,
-                badges: m.kind === 'own' ? [{ text: t('clients.own'), kind: 'mine' }] : [{ text: t('clients.network', { a: m.agency_name ?? '' }), kind: 'net' }] }}
+                badges: [...(m.kind === 'own' ? [{ text: t('clients.own'), kind: 'mine' as const }] : [{ text: t('clients.network', { a: m.agency_name ?? '' }), kind: 'net' as const }]),
+                  ...freshBadge(t, m.freshness)] }}
               top={<label className="lc-check" onClick={e => e.stopPropagation()}>
                 <input type="checkbox" checked={picked.has(m.id)} onChange={() => tog(m.id)} /></label>} />
           ))}
