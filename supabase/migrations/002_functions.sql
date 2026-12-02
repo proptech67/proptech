@@ -299,7 +299,7 @@ returns table (kind text, id uuid, district text, street text, house text, rooms
 language plpgsql stable security definer set search_path = public, market, extensions as $$
 declare v_ag uuid := public._require_agency(); c public.clients;
 begin
-  select * into c from public.clients where id = p_client_id and agency_id = v_ag;
+  select * into c from public.clients cl where cl.id = p_client_id and cl.agency_id = v_ag;
   if c.id is null then raise exception 'Клиент не найден'; end if;
   return query
     select 'own'::text, o.id, p.district, p.street, p.house, p.rooms, p.area_m2, p.floor, o.price_usd, null::text
